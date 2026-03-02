@@ -1,0 +1,8 @@
+Flask
+Flask-SQLAlchemy
+Flask-Login
+openpyxl
+pyttsx3
+gunicorn
+werkzeug
+edge-tts

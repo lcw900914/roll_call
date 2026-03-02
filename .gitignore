@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Flask / SQLite
+instance/
+*.db
+*.sqlite3
+
+# Generated audio files
+app/static/audio/*.mp3
+static/audio/*.mp3
+
+# Test files
+test_zh.wav
+
+# Environment variables
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Debug / temp scripts
+dump_schema.py
+files_debug.py
+final_fix_db.py
+find_class_table.py
+fix_db.py
+repair_data.py
+regenerate_audio.py
+list_voices.py

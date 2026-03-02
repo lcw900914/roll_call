@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧點名系統</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body>
+
+    <!-- Login Overlay -->
+    <div id="login-overlay">
+        <div class="login-box">
+            <h2 style="color: var(--accent)">系統登入</h2>
+            <input type="text" id="login-username" placeholder="帳號 (Username)">
+            <input type="password" id="login-password" placeholder="密碼 (Password)">
+            <button class="btn" style="width:100%; margin-top:20px" onclick="login()">登入</button>
+            <p id="login-error" style="color: var(--error); margin-top: 10px;"></p>
+        </div>
+    </div>
+
+    <div class="dashboard-container" id="dashboard" style="display:none;">
+        <header>
+            <div>
+                <h1>智慧點名系統</h1>
+                <p id="user-info" style="color: var(--text-secondary)">未登入</p>
+            </div>
+            <div>
+                <button class="btn btn-secondary" onclick="Auth.openProfile()"><i class="fas fa-user-circle"></i> 個人帳戶
+                    (Profile)</button>
+                <button class="btn btn-secondary" onclick="logout()">登出</button>
+            </div>
+        </header>
+
+        <div style="margin-top: 20px;">
+            <button class="btn" id="import-btn" onclick="openModal('importModal')"><i class="fas fa-file-import"></i>
+                匯入名單</button>
+            <button class="btn" id="start-rc-btn-action" onclick="activateRollCallMode()"
+                style="display:none; background-color: var(--success); color:black;"><i class="fas fa-play"></i>
+                啟動點名模式</button>
+            <button class="btn" id="history-btn" onclick="openHistoryModal()"><i class="fas fa-history"></i>
+                點名紀錄</button>
+            <button class="btn" id="student-mgmt-btn" onclick="openStudentMgmtModal()" style="display:none;"><i
+                    class="fas fa-users-cog"></i> 學生帳戶管理</button>
+            <button class="btn" id="class-mgmt-btn" onclick="openClassMgmtModal()" style="display:none;"><i
+                    class="fas fa-school"></i> 班級管理</button>
+            <button class="btn" id="settings-btn" onclick="openSettingsModal()" style="display:none;"><i
+                    class="fas fa-cog"></i> 設定助教</button>
+        </div>
+
+        <div id="main-content" style="margin-top: 20px;">
+            <h3>選擇班級以查看學生 (Select Class)</h3>
+            <div id="class-list" class="card-grid">
+                <!-- Class cards injected here -->
+            </div>
+            <div id="student-list-container" style="margin-top: 30px; display: none;">
+                <h3 id="current-class-title"></h3>
+                <div id="student-list" class="card-grid">
+                    <!-- Student cards injected here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="importModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('importModal')">&times;</span>
+            <h2>匯入學生名單</h2>
+            <p>請上傳 Excel 檔案 (包含班級、學號、姓名)</p>
+            <input type="file" id="excel-file" accept=".xlsx, .xls">
+            <button class="btn" onclick="importExcel()">上傳</button>
+        </div>
+    </div>
+
+    <!-- Roll Call Config Modal -->
+    <div id="rollCallConfigModal" class="modal">
+        <div class="modal-content" style="width: 400px;">
+            <span class="close" onclick="closeModal('rollCallConfigModal')">&times;</span>
+            <h2>選擇點名班級</h2>
+            <select id="roll-call-class-select"
+                style="width: 100%; padding: 10px; background: var(--bg-tertiary); color: white; border: none; margin: 20px 0;">
+                <!-- Options injected -->
+            </select>
+            <button class="btn" onclick="startRollCallSession()">開始點名</button>
+        </div>
+    </div>
+
+    <!-- Roll Call Active Modal -->
+    <div id="rollCallModal" class="modal">
+        <div class="modal-content" style="text-align: center;">
+            <div style="display: flex; justify-content: space-between;">
+                <h2>正在點名: <span id="rc-class-name"></span></h2>
+                <button class="btn btn-secondary" onclick="abortRollCall()">取消</button>
+            </div>
+
+            <div class="roll-call-active">
+                <div id="rc-student-name" class="large-name">準備中...</div>
+                <div id="rc-status" class="status-indicator">出席</div>
+                <p style="margin-top: 20px; color: var(--text-secondary);">
+                    <i class="fas fa-arrow-left"></i> 缺席 | 出席 <i class="fas fa-arrow-right"></i>
+                </p>
+            </div>
+
+            <audio id="tts-player" style="display:none"></audio>
+        </div>
+    </div>
+
+    <!-- Summary Modal -->
+    <div id="summaryModal" class="modal">
+        <div class="modal-content" style="max-width: 600px;">
+            <h2>點名結果確認 (Roll Call Summary)</h2>
+            <p style="color:var(--text-secondary)">以下為被標記為「缺席」的學生，您可以點擊「補簽」將其改為出席：</p>
+            <div id="absent-list"
+                style="margin: 20px 0; max-height: 400px; overflow-y: auto; border: 1px solid var(--bg-tertiary); border-radius: 8px;">
+                <!-- List with Sign-in buttons -->
+            </div>
+            <div style="margin: 15px 0; padding: 10px; border: 1px dashed var(--bg-tertiary); border-radius: 8px;">
+                <label style="font-size: 14px; color: var(--text-secondary);">點名時間 (Record Time): </label>
+                <input type="datetime-local" id="rc-session-time"
+                    style="width: auto; margin-left:10px; font-size: 14px;">
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 20px;">
+                <button class="btn btn-secondary" onclick="closeModal('summaryModal')">放棄本次 (Cancel)</button>
+                <button class="btn" style="background-color: var(--success); color: black;"
+                    onclick="confirmAttendance()">確認並儲存紀錄 (Save)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Modal -->
+    <div id="historyModal" class="modal">
+        <div class="modal-content" style="width: 80%;">
+            <span class="close" onclick="closeModal('historyModal')">&times;</span>
+            <h2>點名紀錄查詢</h2>
+            <div style="margin-bottom: 20px;">
+                <select id="history-class-select" onchange="loadHistory()"
+                    style="padding: 5px; background: var(--bg-tertiary); color: white;">
+                    <option value="">所有班級</option>
+                </select>
+            </div>
+            <div id="history-content" style="max-height: 60vh; overflow-y: auto; padding-bottom: 40px;">
+                <p>請選擇班級以查看紀錄 (Select a class to view history)</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Class Management Modal -->
+    <div id="classMgmtModal" class="modal">
+        <div class="modal-content" style="max-width: 900px;">
+            <span class="close" onclick="UI.closeModal('classMgmtModal')">&times;</span>
+            <h2>班級與學生管理 (Class Management)</h2>
+            <div style="margin-bottom:15px; color:var(--text-secondary);">新增或刪除班級與學生。所有變更均需輸入目前的登入密碼驗證。</div>
+
+            <div style="display: flex; gap: 20px; flex: 1; min-height: 0;">
+                <!-- Left Pane: Class List & Add Class -->
+                <div
+                    style="flex: 1; display: flex; flex-direction: column; background: var(--bg-tertiary); padding: 15px; border-radius: 8px;">
+                    <h3>班級列表</h3>
+                    <div id="mgmt-class-list" style="flex: 1; overflow-y: auto; margin-bottom: 10px;">
+                        <!-- Classes with Delete buttons -->
+                    </div>
+                    <div style="border-top: 1px solid #444; padding-top: 10px;">
+                        <input type="text" id="new-class-name" placeholder="輸入新班級名稱..." style="margin: 5px 0;">
+                        <input type="text" id="new-class-serial" placeholder="輸入班級序號 (例如: 01)..."
+                            style="margin: 5px 0;">
+                        <button class="btn" style="width: 100%; margin: 10px 0 0 0;"
+                            onclick="ClassMgmt.addClass()">建立新班級</button>
+                    </div>
+                </div>
+
+                <!-- Right Pane: Student List & Add Student -->
+                <div
+                    style="flex: 1.5; display: flex; flex-direction: column; background: var(--bg-tertiary); padding: 15px; border-radius: 8px;">
+                    <h3 id="mgmt-student-pane-title">學員管理 (請先點選班級)</h3>
+                    <div id="mgmt-class-student-list" style="flex: 1; overflow-y: auto; margin-bottom: 10px;">
+                        <!-- Students -->
+                    </div>
+                    <div id="add-student-form" style="display: none; border-top: 1px solid #444; padding-top: 10px;">
+                        <div style="display: flex; gap: 10px;">
+                            <input type="text" id="new-student-name" placeholder="姓名" style="flex: 2;">
+                            <input type="number" id="new-student-number" placeholder="學號" style="flex: 1;">
+                        </div>
+                        <button class="btn" style="width: 100%; margin: 5px 0 0 0;"
+                            onclick="ClassMgmt.addStudent()">加入學生</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Management Modal -->
+    <div id="studentMgmtModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="UI.closeModal('studentMgmtModal')">&times;</span>
+            <h2>學生帳戶管理 (Account Management)</h2>
+            <div style="margin-bottom:15px; color:var(--text-secondary);">選擇班級後，可以重置學生的登入密碼至預設學號。</div>
+
+            <div style="margin-bottom: 20px;">
+                <select id="mgmt-class-select" onchange="Management.loadStudents()"
+                    style="width: 100%; padding: 12px; background: var(--bg-tertiary); color: white; border-radius: 8px;">
+                    <option value="">選擇班級 (Select Class)...</option>
+                </select>
+            </div>
+
+            <div id="mgmt-student-list"
+                style="max-height: 50vh; overflow-y: auto; background: var(--bg-tertiary); border-radius: 8px;">
+                <!-- Student list with Reset buttons -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal (TA) -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="UI.closeModal('settingsModal')">&times;</span>
+            <h2>設定助教</h2>
+            <div style="margin-bottom:10px">先選擇班級，再選擇學生設定為助教。</div>
+            <select id="setting-class-select" onchange="loadStudentsForSettings()"
+                style="padding: 5px; background: var(--bg-tertiary); color: white;">
+                <!-- Options -->
+            </select>
+            <div id="setting-student-list" style="margin-top: 20px; max-height: 300px; overflow-y: auto;">
+                <!-- Checkboxes -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Change Modal -->
+    <div id="passwordModal" class="modal" data-backdrop="static">
+        <div class="modal-content" style="width: 400px; text-align: center;">
+            <h2 id="pwd-title">變更密碼</h2>
+            <p id="pwd-msg" style="color:var(--warning)">首次登入，請設定新密碼。</p>
+            <input type="password" id="new-password" placeholder="新密碼 (New Password)">
+            <button class="btn" style="width:100%; margin-top:20px" onclick="changePassword()">確認變更</button>
+            <button id="pwd-cancel-btn" class="btn btn-secondary" style="width:100%; margin-top:10px"
+                onclick="closeModal('passwordModal')">取消</button>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profileModal" class="modal">
+        <div class="modal-content" style="max-width: 700px;">
+            <span class="close" onclick="closeModal('profileModal')">&times;</span>
+            <h2>個人帳戶中心 (Account Center)</h2>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px;">
+                <!-- Left: Info & Pwd -->
+                <div style="padding-right: 20px; border-right: 1px solid var(--bg-tertiary);">
+                    <h3>基本資料 (Info)</h3>
+                    <p>帳號: <span id="prof-username" style="color:var(--accent)">-</span></p>
+                    <p>權限: <span id="prof-role" style="color:var(--accent)">-</span></p>
+
+                    <h3 style="margin-top: 30px;">變更密碼 (Password)</h3>
+                    <input type="password" id="prof-new-password" placeholder="輸入新密碼">
+                    <button class="btn" style="width: 100%;" onclick="Auth.changePasswordFromProfile()">確認變更</button>
+                </div>
+
+                <!-- Right: Personal Records (for students) -->
+                <div>
+                    <h3>我的出缺席紀錄 (Records)</h3>
+                    <div id="prof-records-container" style="max-height: 300px; overflow-y: auto; font-size: 14px;">
+                        <p style="color:var(--text-secondary)">載入中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+
+</html>
