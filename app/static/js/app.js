@@ -151,6 +151,7 @@ const DataService = {
 
         AppState.studentsCache = allStudents;
         UI.renderStudentGrid(AppState.studentsCache);
+        await RollCall.preloadAudio(AppState.studentsCache);
     },
 
     async preloadClass(classId, className) {
@@ -167,6 +168,7 @@ const DataService = {
         const res = await fetch(`/api/students/${classId}`);
         AppState.studentsCache = await res.json();
         UI.renderStudentGrid(AppState.studentsCache);
+        await RollCall.preloadAudio(AppState.studentsCache);
     },
 
     async loadPersonalAttendance(targetId = 'prof-records-container') {
@@ -348,6 +350,33 @@ const RollCall = {
         document.removeEventListener('keydown', RollCall.handleKeys);
         AppState.rollCall.active = false;
         History.renderSummary();
+    },
+
+    async preloadAudio(students) {
+        const rcBtn = document.getElementById('start-rc-btn-action');
+        const originalHTML = rcBtn ? rcBtn.innerHTML : '';
+
+        if (rcBtn) {
+            rcBtn.disabled = true;
+            rcBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 音檔載入中...';
+        }
+
+        const systemAudio = [
+            '/static/audio/沒到.mp3',
+            '/static/audio/全員到齊.mp3',
+            '/static/audio/上述為本次缺席人員.mp3'
+        ];
+        const studentAudio = students.filter(s => s.audio_url).map(s => s.audio_url);
+        const allUrls = [...new Set([...systemAudio, ...studentAudio])];
+
+        await Promise.all(allUrls.map(url =>
+            fetch(url, { cache: 'force-cache' }).then(r => r.blob()).catch(() => {})
+        ));
+
+        if (rcBtn) {
+            rcBtn.disabled = false;
+            rcBtn.innerHTML = originalHTML;
+        }
     }
 };
 
